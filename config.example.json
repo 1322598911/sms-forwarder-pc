@@ -1,0 +1,8 @@
+{
+  "port": 8765,
+  "token": "",
+  "toast": true,
+  "sound": true,
+  "autocopy": true,
+  "notify_calls": false
+}

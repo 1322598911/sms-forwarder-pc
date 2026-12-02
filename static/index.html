@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机短信接收器</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #eef1f6; --card: #ffffff; --line: #e3e8f0;
+    --txt: #1c2331; --dim: #7a869a; --accent: #2f6df6;
+    --green: #0f9d63; --greenbg: #e7f7ef; --red: #e0524a;
+  }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--txt); font: 14px/1.55 "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; max-width: 720px; margin: 0 auto; background: var(--bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 18px 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .logo { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #4f8cff, #2f6df6); color: #fff; font-size: 19px;
+    box-shadow: 0 6px 14px rgba(47,109,246,.28); }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  #stat { margin: 0; font-size: 12px; color: var(--dim); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #c7cedb; margin-right: 5px; vertical-align: 1px; }
+  .dot.ok { background: #23c07a; box-shadow: 0 0 0 3px rgba(35,192,122,.16); }
+  .dot.err { background: #f0867f; }
+  .icon { border: 1px solid var(--line); background: var(--card); color: var(--dim); width: 34px; height: 34px;
+    border-radius: 10px; cursor: pointer; font-size: 15px; }
+  .icon:hover { color: var(--accent); border-color: #c3d3f2; }
+
+  .latest { position: relative; margin: 6px 18px 12px; padding: 14px 16px; border-radius: 16px;
+    background: linear-gradient(135deg, #ffffff, #f7f9fd); border: 1px solid var(--line);
+    box-shadow: 0 3px 14px rgba(28,35,49,.05); }
+  .latest .lbl { font-size: 12px; color: var(--dim); letter-spacing: .4px; }
+  .latest .row { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
+  .latest .code { font: 700 30px/1.25 "Consolas", ui-monospace, monospace; letter-spacing: 5px; color: var(--green); }
+  .latest .code.empty { color: #c7cedb; letter-spacing: 2px; font-size: 22px; }
+  .latest .sub { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .toolbar { padding: 0 18px 10px; display: flex; flex-direction: column; gap: 9px; }
+  #q { width: 100%; padding: 9px 13px; border-radius: 11px; border: 1px solid var(--line);
+    background: var(--card); font-size: 13px; outline: none; color: var(--txt); }
+  #q:focus { border-color: #a9c2f5; box-shadow: 0 0 0 3px rgba(47,109,246,.1); }
+  .chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: #5b6678; border-radius: 20px;
+    padding: 4px 11px; font-size: 12px; cursor: pointer; text-decoration: none; }
+  .chip b { color: var(--accent); font-weight: 600; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip.on b { color: #fff; }
+  .grow { flex: 1; }
+
+  main { flex: 1; overflow-y: auto; padding: 2px 18px 24px; scroll-behavior: smooth; }
+  main::-webkit-scrollbar { width: 8px; }
+  main::-webkit-scrollbar-thumb { background: #ccd4e2; border-radius: 8px; }
+
+  .msg { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 11px 14px; margin-bottom: 10px; position: relative; transition: .15s; }
+  .msg:hover { border-color: #ccd8ee; box-shadow: 0 4px 12px rgba(28,35,49,.05); }
+  .msg.unread { border-left: 3px solid var(--accent); background: #fbfcff; }
+  .msg .top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .msg .ph { font-weight: 600; font-size: 13px; }
+  .msg .nm { font-size: 11px; color: #9aa5b6; }
+  .msg .tm { margin-left: auto; font-size: 11px; color: #a8b2c2; font-variant-numeric: tabular-nums; }
+  .msg .txt { font-size: 13.5px; color: #2b3444; word-break: break-word; white-space: pre-wrap; }
+  .msg .cd { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .msg .cd b { font: 700 19px/1 "Consolas", ui-monospace, monospace; letter-spacing: 2.5px;
+    color: var(--green); background: var(--greenbg); padding: 5px 10px; border-radius: 8px; }
+  .acts { display: flex; gap: 6px; margin-top: 8px; }
+  .mini { border: 0; background: #f0f3f9; color: #5b6678; font-size: 11.5px; padding: 4px 9px;
+    border-radius: 7px; cursor: pointer; }
+  .mini:hover { background: #e4eaf5; color: var(--accent); }
+  .mini.del:hover { background: #fdeceb; color: var(--red); }
+  .empty-state { text-align: center; color: #9aa5b6; font-size: 13px; padding: 40px 10px; line-height: 2; }
+
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0;
+    background: #1f2937; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 13px;
+    transition: .22s; pointer-events: none; z-index: 99; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  dialog { border: 0; border-radius: 16px; padding: 0; width: min(460px, 92vw); color: var(--txt);
+    box-shadow: 0 18px 50px rgba(20,28,45,.24); }
+  dialog::backdrop { background: rgba(22,29,41,.42); }
+  .dlg-h { padding: 16px 18px 10px; font-weight: 600; font-size: 15px; display: flex; }
+  .dlg-h button { margin-left: auto; border: 0; background: none; font-size: 18px; color: #98a3b4; cursor: pointer; }
+  .dlg-b { padding: 0 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--dim); }
+  .urlbox { display: flex; gap: 6px; }
+  .urlbox input { flex: 1; min-width: 0; font: 12px/1.4 "Consolas", monospace; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 9px; background: #f7f9fc; color: #3b4658; }
+  .switch { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line);
+    border-radius: 11px; cursor: pointer; font-size: 13px; }
+  .switch input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .switch span { color: var(--dim); font-size: 12px; margin-left: auto; }
+  .warn { font-size: 12px; color: #b26a00; background: #fff8e8; border: 1px solid #f6e3b8;
+    padding: 9px 11px; border-radius: 10px; line-height: 1.7; }
+  .ghost { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 7px 12px;
+    font-size: 12px; cursor: pointer; color: #5b6678; }
+  .ghost:hover { color: var(--red); border-color: #f3c3c0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="logo">✉</div>
+      <div style="min-width:0">
+        <h1>手机短信</h1>
+        <p id="stat"><span class="dot" id="dot"></span>连接中…</p>
+      </div>
+    </div>
+    <button class="icon" id="btnSet" title="设置">⚙</button>
+  </header>
+
+  <section class="latest">
+    <div class="lbl">最新验证码</div>
+    <div class="row">
+      <div class="code empty" id="lastCode">等待中</div>
+      <button class="mini" id="copyLast" style="margin-left:auto">复制</button>
+    </div>
+    <div class="sub" id="lastSrc">手机收到短信后，验证码会自动复制到剪贴板</div>
+  </section>
+
+  <section class="toolbar">
+    <input id="q" placeholder="搜索号码 / 内容 / 验证码">
+    <div class="chips">
+      <button class="chip on" data-f="all">全部</button>
+      <button class="chip" data-f="unread">未读 <b id="unreadN">0</b></button>
+      <button class="chip" data-f="code">验证码</button>
+      <span class="grow"></span>
+      <button class="chip" id="readAll">全标已读</button>
+      <a class="chip" id="export" href="#" target="_blank">导出</a>
+    </div>
+  </section>
+
+  <main id="list"></main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<dialog id="dlg">
+  <div class="dlg-h">设置 <button id="dlgClose">×</button></div>
+  <div class="dlg-b">
+    <div class="field">
+      <label>手机端要填的接收地址（手机和电脑连同一个 WiFi）</label>
+      <div class="urlbox">
+        <input id="intakeUrl" readonly>
+        <button class="ghost" id="copyUrl" style="color:#2f6df6;border-color:#c3d3f2">复制</button>
+      </div>
+      <div id="urlList" style="font-size:11.5px;color:#9aa5b6;line-height:1.8"></div>
+    </div>
+    <label class="switch"><input type="checkbox" id="cfgToast"> 系统桌面通知<span>右下角弹窗</span></label>
+    <label class="switch"><input type="checkbox" id="cfgSound"> 提示音<span>收到短信响一声</span></label>
+    <label class="switch"><input type="checkbox" id="cfgCopy"> 自动复制验证码<span>识别到验证码就写进剪贴板</span></label>
+    <label class="switch"><input type="checkbox" id="cfgCalls"> 来电也提醒<span>关掉后通话事件只入库，不弹窗不响铃</span></label>
+    <div class="warn" id="warnBox">
+      提示：如果手机连不上，先在这个电脑上双击运行 <b>放行防火墙.bat</b>（要点“是”给管理员权限）。
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span id="totalInfo" style="font-size:12px;color:#9aa5b6"></span>
+      <span class="grow"></span>
+      <button class="ghost" id="clearAll">清空全部记录</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  var qs = new URLSearchParams(location.search);
+  var K = qs.get("k") || localStorage.getItem("sms_k") || "";
+  if (qs.get("k")) localStorage.setItem("sms_k", K);
+
+  var state = { filter: "all", q: "", items: [], sig: "", lastCode: "", total: 0 };
+  var $ = function (id) { return document.getElementById(id); };
+  var list = $("list");
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  async function api(path, opts) {
+    var sep = path.indexOf("?") >= 0 ? "&" : "?";
+    var res = await fetch(path + sep + "k=" + encodeURIComponent(K), opts || {});
+    if (!res.ok) {
+      var e = new Error(res.status === 401 ? "token" : "HTTP " + res.status);
+      e.status = res.status;
+      throw e;
+    }
+    return res.json();
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1700);
+  }
+
+  function copyText(text) {
+    if (!text) return;
+    var done = function () { toast("已复制：" + text); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback() {
+      fetch("/api/copy?k=" + encodeURIComponent(K), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text })
+      }).then(function (r) { return r.json(); })
+        .then(function (j) { j.ok ? done() : toast("复制失败"); })
+        .catch(function () { toast("复制失败"); });
+    }
+  }
+
+  function markRead(id, all) {
+    return api("/api/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(all ? { all: true } : { id: id })
+    });
+  }
+
+  function fmtTime(s) {
+    if (!s) return "";
+    return s.length >= 16 ? s.slice(5, 16) : s;
+  }
+
+  function render() {
+    var items = state.items;
+    if (!items.length) {
+      var hint = state.q ? "没有匹配“" + esc(state.q) + "”的短信"
+        : (state.filter === "unread" ? "没有未读短信" : "还没有收到短信<br>按下面的说明配好手机端，短信就会实时出现在这里");
+      list.innerHTML = '<div class="empty-state">' + hint + "</div>";
+    } else {
+      list.innerHTML = items.map(function (it) {
+        var unread = !it.is_read;
+        var codeHtml = it.code
+          ? '<div class="cd"><b>' + esc(it.code) + '</b>' +
+            '<button class="mini" data-code="' + esc(it.code) + '">复制验证码</button></div>'
+          : "";
+        return '<article class="msg ' + (unread ? "unread" : "") + '" data-id="' + it.id + '">' +
+          '<div class="top"><span class="ph">' + esc(it.phone) + "</span>" +
+          '<span class="tm" title="' + esc(it.recv_time) + '">' + esc(fmtTime(it.recv_time)) + "</span></div>" +
+          '<div class="txt">' + esc(it.content) + "</div>" + codeHtml +
+          '<div class="acts">' +
+          '<button class="mini" data-copyfull="' + it.id + '">复制全文</button>' +
+          (unread ? '<button class="mini" data-read="' + it.id + '">标为已读</button>' : "") +
+          '<button class="mini del" data-del="' + it.id + '">删除</button>' +
+          "</div></article>";
+      }).join("");
+    }
+
+    var last = state.lastCode;
+    var lc = $("lastCode");
+    lc.textContent = last || "等待中";
+    lc.classList.toggle("empty", !last);
+    $("copyLast").style.display = last ? "" : "none";
+    $("lastSrc").textContent = last
+      ? "已自动复制到剪贴板 · " + (state.lastTime || "")
+      : "手机收到短信后，验证码会自动复制到剪贴板";
+  }
+
+  function renderStat(unread) {
+    $("unreadN").textContent = unread || 0;
+    $("totalInfo").textContent = "本机共保存 " + state.total + " 条";
+  }
+
+  var loading = false;
+  async function refresh(force) {
+    if (loading) return;
+    loading = true;
+    try {
+      var p = "/api/list?filter=" + state.filter + "&limit=300";
+      if (state.q) p += "&q=" + encodeURIComponent(state.q);
+      var data = await api(p);
+      var sig = state.filter + "|" + state.q + "|" + data.unread + "|" + data.total + "|" +
+        data.items.map(function (i) { return i.id + (i.is_read ? "" : "*"); }).join(",") +
+        "|" + (data.last_code ? data.last_code.code : "");
+      state.total = data.total;
+      state.items = data.items;
+      if (data.last_code) {
+        state.lastCode = data.last_code.code;
+        state.lastTime = data.last_code.recv_time || "";
+      }
+      $("dot").className = "dot ok";
+      $("stat").innerHTML = '<span class="dot ok"></span>已连接 · 共 ' + data.total +
+        " 条 · 未读 " + data.unread;
+      renderStat(data.unread);
+      if (force || sig !== state.sig) {
+        state.sig = sig;
+        render();
+      }
+    } catch (err) {
+      $("dot").className = "dot err";
+      if (err.status === 401) {
+        $("stat").innerHTML = '<span class="dot err"></span>口令不对，请用启动时的链接打开';
+      } else {
+        $("stat").innerHTML = '<span class="dot err"></span>服务未响应，重试中…';
+      }
+    } finally {
+      loading = false;
+    }
+  }
+
+  // ---- 事件 ----
+  list.addEventListener("click", async function (ev) {
+    var b = ev.target.closest("button");
+    var card = ev.target.closest(".msg");
+    if (b && b.dataset.code) { return copyText(b.dataset.code); }
+    if (b && b.dataset.copyfull) {
+      var id = b.dataset.copyfull;
+      var it = state.items.filter(function (x) { return String(x.id) === id; })[0];
+      if (it) copyText(it.content);
+      return;
+    }
+    if (b && b.dataset.read) {
+      await markRead(b.dataset.read, false);
+      return refresh(true);
+    }
+    if (b && b.dataset.del) {
+      await api("/api/delete", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: Number(b.dataset.del) })
+      });
+      return refresh(true);
+    }
+    if (card && card.classList.contains("unread")) {
+      await markRead(card.dataset.id, false);
+      refresh(true);
+    }
+  });
+
+  document.querySelectorAll(".chip[data-f]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      document.querySelectorAll(".chip[data-f]").forEach(function (x) { x.classList.remove("on"); });
+      c.classList.add("on");
+      state.filter = c.dataset.f;
+      refresh(true);
+    });
+  });
+
+  var qTimer = null;
+  $("q").addEventListener("input", function (e) {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(function () {
+      state.q = e.target.value.trim();
+      refresh(true);
+    }, 220);
+  });
+
+  $("readAll").addEventListener("click", async function () {
+    await markRead(null, true);
+    toast("已全部标为已读");
+    refresh(true);
+  });
+
+  $("export").addEventListener("click", function (e) {
+    e.preventDefault();
+    window.open("/api/export?fmt=csv&k=" + encodeURIComponent(K), "_blank");
+  });
+
+  $("copyLast").addEventListener("click", function () { copyText(state.lastCode); });
+  $("btnSet").addEventListener("click", function () { $("dlg").showModal(); loadInfo(); });
+  $("dlgClose").addEventListener("click", function () { $("dlg").close(); });
+
+  $("copyUrl").addEventListener("click", function () { copyText($("intakeUrl").value); });
+
+  ["cfgToast", "cfgSound", "cfgCopy", "cfgCalls"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      var body = {
+        toast: $("cfgToast").checked,
+        sound: $("cfgSound").checked,
+        autocopy: $("cfgCopy").checked,
+        notify_calls: $("cfgCalls").checked
+      };
+      api("/api/config", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function () { toast("设置已保存"); });
+    });
+  });
+
+  // 注意：Edge --app 无地址栏窗口里 window.confirm() 不弹窗、直接返回 false，
+  // 所以这里不用原生确认框，改成「点两次确认」，并给出失败提示。
+  var clearArmed = false, clearTimer = null;
+  $("clearAll").addEventListener("click", async function () {
+    var btn = $("clearAll");
+    function reset() {
+      clearArmed = false;
+      btn.textContent = "清空全部记录";
+      btn.style.color = "";
+      btn.style.borderColor = "";
+    }
+    if (!clearArmed) {
+      clearArmed = true;
+      btn.textContent = "再点一次，确认清空";
+      btn.style.color = "#e0524a";
+      btn.style.borderColor = "#e0524a";
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(reset, 3000);
+      return;
+    }
+    clearTimeout(clearTimer);
+    reset();
+    try {
+      await api("/api/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      toast("已清空");
+      refresh(true);
+    } catch (err) {
+      toast("清空失败，请重试");
+    }
+  });
+
+  var infoLoaded = false;
+  async function loadInfo() {
+    try {
+      var d = await api("/api/info");
+      var first = (d.urls && d.urls[0]) || ("http://127.0.0.1:" + d.port + "/api/sms?k=" + d.token);
+      $("intakeUrl").value = first;
+      $("urlList").innerHTML = "这台电脑的局域网 IP：" + (d.ips || []).join(" / ") +
+        "<br>手机端请填上面那条地址；IP 变了重新打开这里看。";
+      if (!infoLoaded) {
+        $("cfgToast").checked = !!d.toast;
+        $("cfgSound").checked = !!d.sound;
+        $("cfgCopy").checked = !!d.autocopy;
+        $("cfgCalls").checked = !!d.notify_calls;
+        infoLoaded = true;
+      }
+    } catch (e) {
+      $("intakeUrl").value = "（获取失败，请确认服务在运行）";
+    }
+  }
+
+  refresh(true);
+  setInterval(function () { refresh(false); }, 1500);
+})();
+</script>
+</body>
+</html>
